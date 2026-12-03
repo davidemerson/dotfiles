@@ -42,9 +42,12 @@ elif [ -n "$newest" ] && [ "$running" != "$newest" ]; then
     warn "reboot required: running $running, installed $newest"
 fi
 
-# --- disk usage (warn >= 85% on real filesystems); for-loop keeps $issues ---
-for e in $(df -P -x tmpfs -x devtmpfs -x overlay -x iso9660 -x udf -x squashfs 2>/dev/null | awk 'NR>1 && $5+0>=85 {print $6"="$5}'); do
-    warn "disk ${e%=*} at ${e#*=}"
+# --- disk space (warn when free < min(20 GiB, 10% of size) on real filesystems) ---
+# Free space, not percent used: on compton's 868G root 85% still left 129G, which
+# is fine, while a flat 20G floor would fire forever on a 1G /boot/efi. The min()
+# makes it 20G on big disks and 10% on small ones. for-loop keeps $issues.
+for e in $(df -Pk -x tmpfs -x devtmpfs -x overlay -x iso9660 -x udf -x squashfs 2>/dev/null | awk 'NR>1 { floor = $2 / 10; if (floor > 20971520) floor = 20971520; if ($4 < floor) printf "%s=%.1fG\n", $6, $4/1048576 }'); do
+    warn "disk ${e%%=*} low: ${e#*=} free"
 done
 
 # --- failed systemd units ---
