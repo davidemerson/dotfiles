@@ -145,6 +145,7 @@ install_packages() {
                     sway swaybg swaylock swayidle xwayland waybar wofi wob pamixer pavucontrol foot \
                     greetd tuigreet \
                     grim slurp mako-notifier libnotify-bin \
+                    udisks2 udiskie ntfs-3g exfatprogs \
                     audacity vlc adwaita-qt6 adwaita-qt \
                     wl-clipboard cliphist \
                     dconf-cli dconf-gsettings-backend \

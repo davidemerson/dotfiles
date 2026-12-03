@@ -39,6 +39,7 @@ exec swayidle -w timeout 3600 'swaylock -f --config ~/.config/swaylock/config' t
 
 # notification daemon (palette-themed via ~/.config/mako/config)
 exec mako
+exec udiskie --no-tray --notify --automount --no-config
 
 # clipboard: mirror the primary selection into the clipboard (so selecting
 # text in any terminal/app is pasteable everywhere with Ctrl+Shift+V, matching
@@ -100,6 +101,11 @@ bindsym $mod+m exec pamixer -i 5 && pamixer --get-volume > $WOBSOCK
 bindsym $mod+n exec pamixer -d 5 && pamixer --get-volume > $WOBSOCK
 
 # window management bindings
+# Nape Pro inner buttons: 02=mouse back, 03=mouse forward, 04=Scroll Lock (set in launcher.keychron.com)
+bindsym --whole-window button8 workspace prev_on_output
+bindsym --whole-window button9 workspace next_on_output
+bindsym Scroll_Lock focus next
+
 bindsym $mod+Shift+q kill
 bindsym $mod+w kill
 bindsym $mod+Shift+c reload

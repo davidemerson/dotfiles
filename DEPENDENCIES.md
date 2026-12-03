@@ -53,6 +53,7 @@
 - **Hardening**: nftables host firewall (default-deny inbound; SSH/mosh/ZeroTier allowed) + kernel/network sysctl hardening (`/etc/sysctl.d/99-nnix-hardening.conf`)
 - **Reliability**: zram compressed swap (zstd, 50% of RAM, via `zram-tools`) + systemd-oomd for graceful low-memory handling
 - **Notifications**: mako (Wayland; `~/.config/mako/config`, palette-themed)
+- **Removable drives**: udisks2 + udiskie — Sway autostarts `udiskie --automount`, so any USB drive mounts under `/media/$USER/` on plug-in with a mako notification; `usb-eject` (or `usb-eject /dev/sdX1`) unmounts and powers off every removable drive so it is safe to pull. `ntfs-3g` and `exfatprogs` cover Windows/macOS-formatted drives
 - **Screenshots**: grim + slurp via `~/.local/bin/shot` (Wayland-aware; `Print` / `Shift+Print`) → saved to `~/pictures/screenshots` and copied to the clipboard
 - **File manager**: [nnn](https://github.com/jarun/nnn) — registered as the `inode/directory` handler via a generated `nnn.desktop` that spawns `foot` explicitly, so folders open from Chrome, wofi and portal dialogs; `n` in bash/zsh gives cd-on-quit (`^G`)
 - **Viewers**: zathura (+ poppler) for PDF and imv for images — set as the per-user `application/pdf` and `image/*` handlers (imv's types read from its own desktop entry); palette-themed `~/.config/zathura/zathurarc` and `~/.config/imv/config`. Before this, both types fell through to Chrome

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Safely unmount and power off removable USB drives (udisks2 via udiskie).
+# Usage: usb-eject            eject every removable drive
+#        usb-eject /dev/sda1  eject one device
+if [ $# -gt 0 ]; then
+    exec udiskie-umount --detach "$@"
+fi
+exec udiskie-umount --detach --all
