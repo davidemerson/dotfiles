@@ -98,10 +98,11 @@ with the fallbacks below.
 | File | Why it can't be committed |
 |---|---|
 | `bmv.otf`, `BerkeleyMonoNNIX.psf.gz` | commercial font, licensed per person |
-| `id_d_nnix.pem`, `id_d_nnix.pub` | the SSH identity used for GitHub auth **and** commit signing |
+| `id_d_nnix_ed25519`, `id_d_nnix_ed25519.pub` | the personal SSH identity (Ed25519) used for GitHub/GitLab auth **and** commit signing |
+| `authorized_keys` | the personal key plus fogarty's automation key, the latter fenced with `from=` so it only works from fogarty |
 | `workstation.conf` | per-machine hosts and key for the `workstation` command |
 
-The sealed copy of `id_d_nnix.pem` is the **passphrase-protected** one, and that
+The sealed copy of `id_d_nnix_ed25519` is the **passphrase-protected** one, and that
 is deliberate. It means the bundle passphrase alone does not yield the key: an
 attacker holding the ciphertext needs *both* it and the key's own passphrase.
 Replacing it with a passphraseless copy for convenience would throw away the
@@ -160,10 +161,12 @@ target user; omit it for root). A `0600` mode also gets its parent directory
 created `0700` — which `~/.ssh` needs, since ssh silently refuses a key whose
 directory is group- or world-accessible.
 
-A payload may have **more than one destination**: `authorized_keys` is
-byte-for-byte the public key, so it is carried once and installed twice rather
-than sealed as a second copy. Repeating a name whose source *differs* is a hard
-error, since otherwise whichever line the loop read last would silently win.
+A payload may have **more than one destination**: a file needed in two places
+is carried once and installed twice rather than sealed as a second copy.
+Repeating a name whose source *differs* is a hard error, since otherwise
+whichever line the loop read last would silently win. (`authorized_keys` used
+to be the example, a byte-for-byte copy of the public key; since it gained a
+second, `from=`-fenced key in 2026-12 it is its own payload.)
 
 ### What belongs in the bundle — and what doesn't
 
@@ -226,10 +229,15 @@ passphrase does nothing for copies already taken. In order:
 
 1. Delete the object so no *further* copies can be taken:
    `aws --profile <p> s3 rm s3://assets.nnix.com/provisioning/nnix-secrets.tar.gpg`
-2. **Rotate the SSH key.** Generate a new one, add it to GitHub as both an
-   authentication and a signing key, remove the old one there, and update
-   `dotfiles/.config/git/allowed_signers`. The old key must be assumed usable by
-   whoever holds the ciphertext and the passphrase.
+2. **Rotate the SSH key.** Generate a new one
+   (`ssh-keygen -t ed25519 -a 100 -C d@nnix.com -f ~/.ssh/id_d_nnix_ed25519`,
+   with a passphrase), add it to GitHub as both an authentication and a signing
+   key, remove the old one there, and update
+   `dotfiles/.config/git/allowed_signers` (keep the old key with
+   `valid-before="YYYYMMDD"` so history still verifies). The old key must be
+   assumed usable by whoever holds the ciphertext and the passphrase. The last
+   rotation (RSA → Ed25519, 2026-12-12) is written up, with the full list of
+   places the key lives, in the private infrastructure notes.
 3. Re-seal with a new passphrase and republish.
 4. Check `nnix.com-cdn-logs` under `assets_nnix_com_` for who fetched the
    bundle and when. This is the only forensic trail there is.
@@ -505,7 +513,7 @@ Package installs, from-source builds, and file deploys are idempotent.
 
 ## Manual Steps After Installation
 
-1. **Usually automatic** — the SSH key ships in the encrypted bundle (see "Secrets, and how a bare machine gets them"), so unsealing puts it at `~/.ssh/id_d_nnix.pem` with the right mode and owner. Do this by hand only if you skipped the bundle. Place the SSH key at `~/.ssh/id_d_nnix.pem` (plus matching `.pub`). Both `.ssh/config` and `.gitconfig` reference that path for auth and commit signing — copy the key from another machine, or generate a new one and register it on GitHub as both an authentication key and a signing key. If you use a different key, edit `dotfiles/.gitconfig`, `dotfiles/.ssh/config`, and `dotfiles/.config/git/allowed_signers` to match before running `provision.sh`. If the private key has no sibling `.pub`, generate one (`ssh-keygen -y -f <key> > <key>.pub`) so `workstation` can tell when it's already loaded.
+1. **Usually automatic** — the SSH key ships in the encrypted bundle (see "Secrets, and how a bare machine gets them"), so unsealing puts it at `~/.ssh/id_d_nnix_ed25519` (plus `.pub`) with the right mode and owner. Do this by hand only if you skipped the bundle: copy the key from another machine, or generate a new one and register it on GitHub as both an authentication key and a signing key. Both `.ssh/config` and `.gitconfig` reference that path for auth and commit signing; if you use a different key, edit `dotfiles/.gitconfig`, `dotfiles/.ssh/config`, and `dotfiles/.config/git/allowed_signers` to match before running `provision.sh`. Load it once per login with `ssh-add ~/.ssh/id_d_nnix_ed25519` (`.bashrc` does this on Linux; on macOS use `ssh-add --apple-use-keychain`).
 2. Fill in `~/.config/workstation.conf` if you want the `workstation` command.
 3. Sign in to 1Password, then enable its browser integration in Chrome (Chrome is allow-listed by default).
 4. If `provision.sh` warned that the secrets bundle could not be unsealed, re-run it with the passphrase to hand (see "Secrets, and how a bare machine gets them"), or set `NNIX_ASSET_DIR` to a directory holding the files. Everything works without them; it just won't look right.

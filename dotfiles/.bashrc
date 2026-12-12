@@ -14,10 +14,9 @@ __NNIX_BASHRC=1
 #
 # Then load the git identity / signing key once per session (prompts for the
 # passphrase a single time; later shells find it already loaded and skip).
-# The agent matches keys by their blob, not filename, so the id_d_nnix.pem /
-# id_d_nnix.pub naming that otherwise breaks `ssh-keygen -Y sign` is fine once
-# the key is in the agent. This is what makes SSH commit signing and git push
-# over ssh "just work" on this machine. Ctrl+C at the prompt to skip.
+# The key (~/.ssh/id_d_nnix_ed25519, passphrase-protected) is the personal
+# identity for ssh logins, git push and SSH commit signing; loading it once here
+# is what makes those "just work" in every shell. Ctrl+C at the prompt to skip.
 # Point at our fixed shared-agent socket, but don't clobber a working agent
 # already in the environment (e.g. a forwarded `ssh -A` socket) — only default
 # to the fixed path when nothing usable was inherited.
@@ -31,10 +30,10 @@ case $- in
       rm -f "$SSH_AUTH_SOCK"
       ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null 2>&1
     fi
-    if [ -r "$HOME/.ssh/id_d_nnix.pem" ] && [ -r "$HOME/.ssh/id_d_nnix.pub" ]; then
-      __sk_fp=$(ssh-keygen -lf "$HOME/.ssh/id_d_nnix.pub" 2>/dev/null | awk '{print $2}')
+    if [ -r "$HOME/.ssh/id_d_nnix_ed25519" ] && [ -r "$HOME/.ssh/id_d_nnix_ed25519.pub" ]; then
+      __sk_fp=$(ssh-keygen -lf "$HOME/.ssh/id_d_nnix_ed25519.pub" 2>/dev/null | awk '{print $2}')
       if [ -n "$__sk_fp" ] && ! ssh-add -l 2>/dev/null | grep -qF "$__sk_fp"; then
-        ssh-add "$HOME/.ssh/id_d_nnix.pem" 2>/dev/null || true
+        ssh-add "$HOME/.ssh/id_d_nnix_ed25519" 2>/dev/null || true
       fi
       unset __sk_fp
     fi

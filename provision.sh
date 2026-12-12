@@ -2791,17 +2791,10 @@ deploy_dotfiles() {
         chmod 600 "$home_dir/.ssh/config" 2>/dev/null || true
     fi
 
-    # SSH commit signing uses gpg.format=ssh with signingkey id_d_nnix.pub.
-    # Agentless signing makes ssh-keygen find the private key by stripping the
-    # ".pub" suffix -> id_d_nnix, so give it that name (a symlink to the real
-    # .pem). Without it, commits/tags fail whenever the agent isn't loaded
-    # (cron, sudo, a fresh boot before a terminal starts the shared agent).
-    if [ "$OS_TYPE" != "macos" ] && [ -f "$home_dir/.ssh/id_d_nnix.pem" ] \
-        && [ ! -e "$home_dir/.ssh/id_d_nnix" ]; then
-        ln -s id_d_nnix.pem "$home_dir/.ssh/id_d_nnix"
-        chown -h "${username}:${username}" "$home_dir/.ssh/id_d_nnix" 2>/dev/null || true
-        log_info "Linked ~/.ssh/id_d_nnix -> id_d_nnix.pem for agentless SSH signing."
-    fi
+    # SSH commit signing (gpg.format=ssh) uses ~/.ssh/id_d_nnix_ed25519.pub.
+    # ssh-keygen finds the private key by stripping ".pub", which now names the
+    # real file directly, so the old id_d_nnix -> id_d_nnix.pem symlink is gone
+    # (retired with the RSA key, 2026-12-12).
 
     # macOS: CoreText doesn't scan ~/.fonts; register the font where the
     # OS actually looks so WezTerm and friends can resolve it.

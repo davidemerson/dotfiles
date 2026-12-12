@@ -1,7 +1,7 @@
 [user]
 	name = David Emerson
 	email = d@nnix.com
-	signingkey = ~/.ssh/id_d_nnix.pub
+	signingkey = ~/.ssh/id_d_nnix_ed25519.pub
 [commit]
 	gpgsign = true
 	verbose = true
@@ -37,3 +37,8 @@
 	line-numbers = true
 	syntax-theme = ansi
 # @@END_IF@@
+# Host-local overrides, e.g. fogarty signs with its own automation key
+# (user.signingkey). Keep this LAST: later settings win. A missing file is
+# silently ignored by git.
+[include]
+	path = ~/.config/git/local
