@@ -2225,6 +2225,11 @@ EXTRA_UDP_PORTS=""
 # a LAN server whose services use dynamic or hard-to-enumerate ports.
 # e.g. TRUSTED_SUBNETS="10.62.14.0/24 10.142.26.0/24"
 TRUSTED_SUBNETS=""
+
+# Who may use SSH (22/tcp) and mosh (60000-61000/udp). Empty = anyone. Set it on
+# any host whose overlay network also carries internet-facing machines, e.g.
+# ADMIN_SOURCES="192.168.1.0/24 10.147.17.5"
+ADMIN_SOURCES=""
 FWCONF
         chmod 0644 /etc/nnix/firewall.conf
     fi
@@ -2232,6 +2237,7 @@ FWCONF
     EXTRA_TCP_PORTS=""
     EXTRA_UDP_PORTS=""
     TRUSTED_SUBNETS=""
+    ADMIN_SOURCES=""
     # shellcheck disable=SC1091
     . /etc/nnix/firewall.conf
 
@@ -2248,6 +2254,28 @@ FWCONF
         extra_rules="$extra_rules
         tcp dport $port accept"
     done
+
+    # SSH + mosh: open to all, or only to ADMIN_SOURCES (split by family).
+    admin_v4=""; admin_v6=""
+    for src in $ADMIN_SOURCES; do
+        case "$src" in
+            *:*) admin_v6="${admin_v6:+$admin_v6, }$src" ;;
+            *)   admin_v4="${admin_v4:+$admin_v4, }$src" ;;
+        esac
+    done
+    if [ -z "$ADMIN_SOURCES" ]; then
+        admin_rules="
+        tcp dport 22 accept
+        udp dport 60000-61000 accept"
+    else
+        admin_rules=""
+        [ -n "$admin_v4" ] && admin_rules="$admin_rules
+        ip saddr { $admin_v4 } tcp dport 22 accept
+        ip saddr { $admin_v4 } udp dport 60000-61000 accept"
+        [ -n "$admin_v6" ] && admin_rules="$admin_rules
+        ip6 saddr { $admin_v6 } tcp dport 22 accept
+        ip6 saddr { $admin_v6 } udp dport 60000-61000 accept"
+    fi
     for port in $EXTRA_UDP_PORTS; do
         extra_rules="$extra_rules
         udp dport $port accept"
@@ -2282,9 +2310,7 @@ table inet nnix {
         ct state established,related accept
         ct state invalid drop
         meta l4proto ipv6-icmp accept
-        ip protocol icmp accept
-        tcp dport 22 accept
-        udp dport 60000-61000 accept
+        ip protocol icmp accept$admin_rules
         udp dport 9993 accept$extra_rules
     }
     chain forward { type filter hook forward priority filter; policy $forward_policy; }
@@ -2293,7 +2319,7 @@ table inet nnix {
 NFT
     if ! nft -c -f "$fw_tmp"; then
         rm -f "$fw_tmp"
-        log_error "Generated nftables ruleset is invalid — check EXTRA_*_PORTS/TRUSTED_SUBNETS in /etc/nnix/firewall.conf."
+        log_error "Generated nftables ruleset is invalid — check EXTRA_*_PORTS/TRUSTED_SUBNETS/ADMIN_SOURCES in /etc/nnix/firewall.conf."
         log_warn "Leaving the existing firewall untouched."
         return 0
     fi
