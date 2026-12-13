@@ -2785,6 +2785,48 @@ deploy_dotfiles() {
         done
     fi
 
+    # SSH key exchange: keep only the names EVERY ssh on this machine knows.
+    # ~/.ssh/config pins hybrid post-quantum methods on all OSes (see the comment
+    # at its top), and an unknown name in KexAlgorithms is a fatal config error,
+    # not a warning. macOS can have Apple's ssh and Homebrew's, of different
+    # versions, so intersect `ssh -Q kex` across every ssh found. A line left
+    # with no names is deleted and ssh's defaults apply. (Any surviving PQ name
+    # implies OpenSSH >= 8.5, which also understands the '^' prefix.)
+    ssh_cfg="$home_dir/.ssh/config"
+    if [ -f "$ssh_cfg" ] && grep -q 'KexAlgorithms' "$ssh_cfg"; then
+        kex_all=$(mktemp)
+        kex_bins=" "
+        kex_n=0
+        for b in "$(command -v ssh 2>/dev/null)" /usr/bin/ssh /usr/local/bin/ssh /opt/homebrew/bin/ssh; do
+            [ -n "$b" ] && [ -x "$b" ] || continue
+            case "$kex_bins" in *" $b "*) continue ;; esac
+            kex_bins="$kex_bins$b "
+            kex_out=$("$b" -Q kex 2>/dev/null) || continue
+            [ -n "$kex_out" ] || continue
+            printf '%s\n' "$kex_out" | sort -u >> "$kex_all"
+            kex_n=$((kex_n + 1))
+        done
+        if [ "$kex_n" -gt 0 ]; then
+            kex_known=$(sort "$kex_all" | uniq -c | awk -v n="$kex_n" '$1 == n {printf "%s,", $2}')
+            awk -v known="$kex_known" '
+                BEGIN { n = split(known, k, ","); for (i = 1; i <= n; i++) if (k[i] != "") ok[k[i]] = 1 }
+                $1 == "KexAlgorithms" {
+                    list = $2; pre = substr(list, 1, 1)
+                    if (pre == "^" || pre == "+" || pre == "-") list = substr(list, 2); else pre = ""
+                    m = split(list, a, ","); out = ""
+                    for (i = 1; i <= m; i++)
+                        if (pre == "-" || (a[i] in ok)) out = out (out == "" ? "" : ",") a[i]
+                    if (out == "") next
+                    match($0, /^[ \t]*/)
+                    print substr($0, 1, RLENGTH) "KexAlgorithms " pre out
+                    next
+                }
+                { print }' "$ssh_cfg" > "$kex_all.cfg" && cat "$kex_all.cfg" > "$ssh_cfg"
+            rm -f "$kex_all.cfg"
+        fi
+        rm -f "$kex_all"
+    fi
+
     # SSH permissions
     if [ -d "$home_dir/.ssh" ]; then
         chmod 700 "$home_dir/.ssh"

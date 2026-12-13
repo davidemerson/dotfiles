@@ -49,13 +49,13 @@ host_alias_defined() {
     | grep -qE "(^|[[:space:]])${alias}([[:space:]]|\$)"
 }
 
-# append a Host block for an alias if it isn't present
+# add a Host block for an alias if it isn't present
 add_host_block() { # <alias> <hostname> <comment>
-  local alias="$1" hostname="$2" comment="$3" cfg="$HOME/.ssh/config"
+  local alias="$1" hostname="$2" comment="$3" cfg="$HOME/.ssh/config" block
   host_alias_defined "$alias" && return 0
   note "Adding 'Host $alias' to ~/.ssh/config"
-  {
-    printf '\n# %s — added by workstation\n' "$comment"
+  block="$(
+    printf '# %s — added by workstation\n' "$comment"
     printf 'Host %s\n' "$alias"
     printf '    HostName %s\n' "$hostname"
     printf '    User %s\n' "$REMOTE_USER"
@@ -63,7 +63,20 @@ add_host_block() { # <alias> <hostname> <comment>
     printf '    IdentitiesOnly yes\n'
     printf '    AddKeysToAgent yes\n'
     $IS_MACOS && printf '    UseKeychain yes\n'
-  } >> "$cfg"
+    # Strict hybrid post-quantum key exchange to the home server (it supports
+    # all three), but only if this ssh knows the names: an unknown one is fatal.
+    ssh -Q kex 2>/dev/null | grep -qx 'mlkem768x25519-sha256' \
+      && printf '    KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com\n'
+  )"
+  # ssh_config is first-match-wins: insert above the dotfiles' PQ catch-all
+  # ("Host *", which must stay last) when present; otherwise append.
+  if grep -q '^# ==== PQ catch-all' "$cfg"; then
+    BLOCK="$block" awk '/^# ==== PQ catch-all/ && !done { print ENVIRON["BLOCK"]; print ""; done = 1 } { print }' \
+      "$cfg" > "$cfg.tmp" && cat "$cfg.tmp" > "$cfg"
+    rm -f "$cfg.tmp"
+  else
+    printf '\n%s\n' "$block" >> "$cfg"
+  fi
 }
 
 # make sure Host entries exist for the aliases that are configured

@@ -575,7 +575,7 @@ dotfiles/
 ├── .xinitrc              # xrdb, cursor, caps→escape, key repeat, dbus + i3 (OpenBSD)
 ├── .Xresources           # Crisp Xft rendering, plan9 cursor
 ├── .gitconfig            # Identity + SSH commit signing
-├── .ssh/config           # GitHub host entry (auth key)
+├── .ssh/config           # GitHub/GitLab entries; hybrid post-quantum key exchange preferred for every host (provision.sh drops names the local ssh lacks)
 ├── .tmux.conf            # tmux behavior + palette
 ├── .wezterm.lua          # WezTerm config (macOS)
 ├── .issyrc               # issy editor settings
