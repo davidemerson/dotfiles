@@ -2588,9 +2588,10 @@ DOAS
 }
 
 # -------------------------------------------------------------------
-# sshd: key-only auth (these hosts deploy with SSH keys). Idempotent;
-# validates the candidate config with `sshd -t` before replacing, so a
-# bad edit can never lock you out. macOS keeps its own Remote Login.
+# sshd: key-only auth (these hosts deploy with SSH keys) and hybrid
+# post-quantum key exchange only. Idempotent; validates the candidate
+# config with `sshd -t` before replacing, so a bad edit can never lock
+# you out. macOS keeps its own Remote Login.
 # -------------------------------------------------------------------
 configure_sshd() {
     [ "$OS_TYPE" = "macos" ] && return
@@ -2599,6 +2600,18 @@ configure_sshd() {
 
     log_info "Hardening sshd (key-only auth)..."
     sshd_bin="$(command -v sshd 2>/dev/null || echo /usr/sbin/sshd)"
+
+    # Key exchange: hybrid post-quantum ONLY, so a recorded session can't be
+    # decrypted later by a quantum computer ("harvest now, decrypt later").
+    # A client without ML-KEM or sntrup761 can no longer connect. Every client
+    # these hosts saw in the 60 days before 2026-12-12 was OpenSSH >= 10. The
+    # names come from `ssh -Q kex` (same OpenSSH build as sshd), because an
+    # unknown name fails `sshd -t`; without ML-KEM (OpenSSH < 9.9) this is
+    # skipped and the defaults stay.
+    pq_kex=""
+    if ssh -Q kex 2>/dev/null | grep -qx 'mlkem768x25519-sha256'; then
+        pq_kex=$(ssh -Q kex | grep -x -E 'mlkem768x25519-sha256|sntrup761x25519-sha512|sntrup761x25519-sha512@openssh\.com' | paste -s -d, -)
+    fi
 
     # Prefer a drop-in so the packaged sshd_config is never rewritten. On
     # Debian the base file's `Include /etc/ssh/sshd_config.d/*.conf` sits above
@@ -2615,9 +2628,13 @@ configure_sshd() {
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 SSHDROP
+        if [ -n "$pq_kex" ]; then
+            printf '%s\n' "# Hybrid post-quantum key exchange only (provision.sh configure_sshd)." \
+                "KexAlgorithms $pq_kex" >> "$dst"
+        fi
         if "$sshd_bin" -t 2>/dev/null; then
             systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
-            log_info "sshd set to key-only auth (drop-in 99-dotfiles-hardening.conf)."
+            log_info "sshd set to key-only auth${pq_kex:+ and PQ-only key exchange} (drop-in 99-dotfiles-hardening.conf)."
         else
             rm -f "$dst"
             log_warn "sshd drop-in failed validation; removed, left unchanged."
@@ -2633,6 +2650,12 @@ SSHDROP
         "$conf" > "$tmp"
     grep -qE '^PasswordAuthentication no'       "$tmp" || echo 'PasswordAuthentication no'       >> "$tmp"
     grep -qE '^KbdInteractiveAuthentication no' "$tmp" || echo 'KbdInteractiveAuthentication no' >> "$tmp"
+    if [ -n "$pq_kex" ]; then
+        # Prepend, not append: a line added after a trailing Match block would
+        # belong to that block (and KexAlgorithms isn't allowed there).
+        { printf 'KexAlgorithms %s\n' "$pq_kex"; sed '/^[[:space:]]*KexAlgorithms[[:space:]]/d' "$tmp"; } > "$tmp.kex" &&
+            mv "$tmp.kex" "$tmp"
+    fi
 
     if "$sshd_bin" -t -f "$tmp" 2>/dev/null; then
         cat "$tmp" > "$conf"
@@ -2641,7 +2664,7 @@ SSHDROP
         else
             systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
         fi
-        log_info "sshd set to key-only auth."
+        log_info "sshd set to key-only auth${pq_kex:+ and PQ-only key exchange}."
     else
         log_warn "Generated sshd_config failed validation; left unchanged."
     fi

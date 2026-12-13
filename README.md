@@ -413,7 +413,7 @@ silently does not.
 
 ### System Configuration (Linux/OpenBSD)
 
-- **sshd**: key-only auth (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`); the candidate config is validated with `sshd -t` before replacing the real one.
+- **sshd**: key-only auth (`PasswordAuthentication no`, `KbdInteractiveAuthentication no`) and hybrid post-quantum key exchange only (`KexAlgorithms` = ML-KEM-768/sntrup761 hybrids, taken from `ssh -Q kex`; skipped on OpenSSH < 9.9). Clients without ML-KEM or sntrup761 can no longer connect. The candidate config is validated with `sshd -t` before replacing the real one.
 - **Timezone**: `America/New_York` (US Eastern, EST/EDT with auto-DST) on both. The waybar UTC clock uses an explicit override, so it still shows UTC alongside the Eastern clock.
 - **NTP (Linux)**: systemd-timesyncd pinned to pool servers with a cloudflare fallback.
 - **NTP (OpenBSD)**: `/etc/ntpd.conf` with pool + cloudflare + the vmt0 host-time sensor + HTTPS constraints, and `ntpd -s` to step at boot. A clock-guard cron job (every 10 minutes) restarts ntpd with an `rdate` step if the vmt0 sensor shows more than 10 seconds of drift, since a running OpenNTPD only slews.
