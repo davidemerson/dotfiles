@@ -2643,6 +2643,13 @@ configure_sshd() {
         pq_kex=$(ssh -Q kex | grep -x -E 'mlkem768x25519-sha256|sntrup761x25519-sha512|sntrup761x25519-sha512@openssh\.com' | paste -s -d, -)
     fi
 
+    # MACs: encrypt-then-MAC with SHA-2 or a 128-bit UMAC tag only. This drops SHA-1,
+    # the 64-bit umac-64 tags and the MAC-then-encrypt forms. It only matters for the
+    # -ctr ciphers; the AEAD ciphers (chacha20-poly1305, aes-gcm) carry their own tag.
+    # Every client that can do the PQ-only key exchange above also does these. Names
+    # come from `ssh -Q mac`, as with pq_kex, so an unknown name can't fail `sshd -t`.
+    etm_macs=$(ssh -Q mac 2>/dev/null | grep -x -E 'hmac-sha2-512-etm@openssh\.com|hmac-sha2-256-etm@openssh\.com|umac-128-etm@openssh\.com' | paste -s -d, -)
+
     # Prefer a drop-in so the packaged sshd_config is never rewritten. On
     # Debian the base file's `Include /etc/ssh/sshd_config.d/*.conf` sits above
     # any hand-set directive and sshd is first-match-wins, so a 99- drop-in
@@ -2670,6 +2677,10 @@ SSHDROP
             printf '%s\n' "# Hybrid post-quantum key exchange only (provision.sh configure_sshd)." \
                 "KexAlgorithms $pq_kex" >> "$dst"
         fi
+        if [ -n "$etm_macs" ]; then
+            printf '%s\n' "# Encrypt-then-MAC, SHA-2/UMAC-128 only (provision.sh configure_sshd)." \
+                "MACs $etm_macs" >> "$dst"
+        fi
         if "$sshd_bin" -t 2>/dev/null; then
             systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
             log_info "sshd set to key-only auth, no root login${pq_kex:+, PQ-only key exchange} (drop-in 99-dotfiles-hardening.conf)."
@@ -2693,6 +2704,10 @@ SSHDROP
         # belong to that block (and KexAlgorithms isn't allowed there).
         { printf 'KexAlgorithms %s\n' "$pq_kex"; sed '/^[[:space:]]*KexAlgorithms[[:space:]]/d' "$tmp"; } > "$tmp.kex" &&
             mv "$tmp.kex" "$tmp"
+    fi
+    if [ -n "$etm_macs" ]; then
+        { printf 'MACs %s\n' "$etm_macs"; sed '/^[[:space:]]*MACs[[:space:]]/d' "$tmp"; } > "$tmp.mac" &&
+            mv "$tmp.mac" "$tmp"
     fi
 
     if "$sshd_bin" -t -f "$tmp" 2>/dev/null; then
