@@ -2653,10 +2653,18 @@ configure_sshd() {
        grep -qE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/' "$conf"; then
         mkdir -p "$dropin_dir"
         dst="${dropin_dir}/99-dotfiles-hardening.conf"
+        # PermitRootLogin no: nothing logs in as root on these hosts (60 days of
+        # logs checked on 2026-12-14; root works through sudo). MaxAuthTries 3:
+        # a client agent holding more than three keys needs IdentitiesOnly. A host
+        # that really needs another value can set it in an earlier-sorting
+        # drop-in (e.g. 10-local.conf), since sshd keeps the first value it reads.
         cat > "$dst" <<'SSHDROP'
 # Managed by dotfiles provision.sh.
 PasswordAuthentication no
 KbdInteractiveAuthentication no
+PermitRootLogin no
+X11Forwarding no
+MaxAuthTries 3
 SSHDROP
         if [ -n "$pq_kex" ]; then
             printf '%s\n' "# Hybrid post-quantum key exchange only (provision.sh configure_sshd)." \
@@ -2664,7 +2672,7 @@ SSHDROP
         fi
         if "$sshd_bin" -t 2>/dev/null; then
             systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
-            log_info "sshd set to key-only auth${pq_kex:+ and PQ-only key exchange} (drop-in 99-dotfiles-hardening.conf)."
+            log_info "sshd set to key-only auth, no root login${pq_kex:+, PQ-only key exchange} (drop-in 99-dotfiles-hardening.conf)."
         else
             rm -f "$dst"
             log_warn "sshd drop-in failed validation; removed, left unchanged."
