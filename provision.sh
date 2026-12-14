@@ -2057,6 +2057,10 @@ Description=Daily nnix system health check
 OnCalendar=daily
 RandomizedDelaySec=15m
 Persistent=true
+# Also 5 min after every boot: the state file says "reboot required" until the
+# next daily run, so after an overnight patch reboot LibreNMS and fogarty's
+# 06:00 health-check kept reporting a reboot that had already happened.
+OnBootSec=5min
 
 [Install]
 WantedBy=timers.target
